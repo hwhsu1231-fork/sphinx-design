@@ -4,7 +4,13 @@ from sphinx import addnodes
 from sphinx.application import Sphinx
 from sphinx.util.docutils import ReferenceRole, SphinxRole
 
-from sphinx_design.shared import SEMANTIC_COLORS, SdDirective, make_choice, text_align
+from sphinx_design.shared import (
+    SEMANTIC_COLORS,
+    SdDirective,
+    create_translatable_inline,
+    make_choice,
+    text_align,
+)
 
 ROLE_NAME_BADGE_PREFIX = "bdg"
 ROLE_NAME_LINK_PREFIX = "bdg-link"
@@ -156,6 +162,7 @@ class _ButtonDirective(SdDirective):
     def run_with_defaults(self) -> list[nodes.Node]:
         rawtext = self.arguments[0]
         target = directives.uri(rawtext)
+        raw_content = "\n".join(self.content)
         classes = ["sd-sphinx-override", "sd-btn", "sd-text-wrap"]
         if "color" in self.options:
             if "outline" in self.options:
@@ -176,10 +183,14 @@ class _ButtonDirective(SdDirective):
 
         if self.content:
             textnodes, _ = self.state.inline_text(
-                "\n".join(self.content), self.lineno + self.content_offset
+                raw_content, self.lineno + self.content_offset
             )
-            content = nodes.inline("", "")
-            content.extend(textnodes)
+            content = create_translatable_inline(
+                raw_content,
+                textnodes,
+                source=self.get_source_info()[0],
+                line=self.lineno + self.content_offset,
+            )
         else:
             content = nodes.inline(target, target)
         node.append(content)
@@ -191,9 +202,20 @@ class _ButtonDirective(SdDirective):
             node = grid_container
 
         # `visit_reference` requires that a reference be inside a `TextElement` parent
-        container = nodes.paragraph(classes=self.options.get("align", []))
+        container = nodes.paragraph(
+            classes=self.options.get("align", []), translatable=False
+        )
         self.set_source_info(container)
         container += node
+
+        if self.content and isinstance(node, addnodes.pending_xref):
+            # Keep a translatable message outside pending_xref so gettext extraction
+            # survives reference resolution in MessageCatalogBuilder.
+            container += create_translatable_inline(
+                raw_content,
+                source=self.get_source_info()[0],
+                line=self.lineno + self.content_offset,
+            )
 
         return [container]
 

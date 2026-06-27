@@ -196,6 +196,26 @@ def text_align(argument: str | None) -> list[str]:
     return [f"sd-text-{value}"]
 
 
+def create_translatable_inline(
+    rawsource: str,
+    children: Sequence[nodes.Node] = (),
+    *,
+    source: str | None = None,
+    line: int | None = None,
+) -> nodes.inline:
+    """Create a placeholder inline node for gettext translation.
+
+    Sphinx replaces the children of translated text nodes during locale transforms.
+    Wrapping translatable content in an inline placeholder lets the surrounding
+    structure stay intact, and the placeholder is removed again after translation.
+    """
+    node = nodes.inline(rawsource, translatable=True)
+    node.extend(children)
+    node.source = source
+    node.line = line
+    return node
+
+
 class PassthroughTextElement(nodes.TextElement):
     """A text element which will not render anything.
 

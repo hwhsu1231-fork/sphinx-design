@@ -1,6 +1,18 @@
+from textwrap import dedent
+
+from babel.messages import mofile, pofile
 import pytest
 
 from sphinx_design.icons import get_material_icon_data, get_octicon_data
+
+
+def _write_message_catalog(path, content: str, locale: str = "zh_TW") -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(dedent(content).lstrip(), encoding="utf8")
+    with path.open(encoding="utf8") as stream:
+        catalog = pofile.read_po(stream, locale=locale)
+    with path.with_suffix(".mo").open("wb") as stream:
+        mofile.write_mo(stream, catalog)
 
 
 def test_octicons(file_regression):
@@ -72,3 +84,99 @@ Tab Test document
         extension=".xml",
         encoding="utf8",
     )
+
+
+def test_buttons_with_gettext_translation(sphinx_builder):
+    """Test that translated button directives preserve their links and styling."""
+    builder = sphinx_builder(
+        conf_kwargs={
+            "extensions": ["sphinx_design"],
+            "language": "zh_TW",
+            "locale_dirs": ["locale/"],
+            "gettext_compact": False,
+        }
+    )
+    builder.src_path.joinpath("index.rst").write_text(
+        """
+Buttons
+=======
+
+.. toctree::
+    :hidden:
+
+    target
+
+.. button-link:: https://example.com
+   :color: primary
+   :shadow:
+
+   Button link content
+
+.. button-ref:: target
+   :ref-type: doc
+   :color: info
+
+   Button ref content
+""",
+        encoding="utf8",
+    )
+    builder.src_path.joinpath("target.rst").write_text(
+        """
+Target
+======
+""",
+        encoding="utf8",
+    )
+    _write_message_catalog(
+        builder.src_path / "locale" / "zh_TW" / "LC_MESSAGES" / "index.po",
+        """
+        msgid ""
+        msgstr ""
+        "Project-Id-Version: sphinx-design tests\\n"
+        "Language: zh_TW\\n"
+        "MIME-Version: 1.0\\n"
+        "Content-Type: text/plain; charset=UTF-8\\n"
+        "Content-Transfer-Encoding: 8bit\\n"
+
+        msgid "Button link content"
+        msgstr "按鈕連結內容"
+
+        msgid "Button ref content"
+        msgstr "按鈕參考內容"
+        """,
+    )
+
+    builder.build()
+
+    result = builder.out_path.joinpath("index.html").read_text(encoding="utf8")
+    assert 'class="sd-sphinx-override sd-btn sd-text-wrap sd-btn-primary sd-shadow-sm reference external"' in result
+    assert 'href="https://example.com"' in result
+    assert "按鈕連結內容" in result
+    assert 'class="sd-sphinx-override sd-btn sd-text-wrap sd-btn-info reference internal"' in result
+    assert 'href="target.html"' in result
+    assert "按鈕參考內容" in result
+    assert "Button link content" not in result
+    assert "Button ref content" not in result
+
+
+def test_button_ref_content_extracted_by_gettext(sphinx_builder):
+    """Test that button-ref explicit text is extracted into gettext catalogs."""
+    builder = sphinx_builder(
+        buildername="gettext", conf_kwargs={"extensions": ["sphinx_design"]}
+    )
+    builder.src_path.joinpath("index.rst").write_text(
+        """
+Buttons
+=======
+
+.. button-ref:: index
+
+   Reference Button text
+""",
+        encoding="utf8",
+    )
+
+    builder.build()
+
+    pot = builder.out_path.joinpath("index.pot").read_text(encoding="utf8")
+    assert 'msgid "Reference Button text"' in pot
